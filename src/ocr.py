@@ -1,103 +1,119 @@
+"""OCR изображений счетов-фактур: Tesseract и/или PaddleOCR.
+
+Результат: ocr_output/<engine>/<doc_id>.txt + ocr_output/<engine>/_timing.json
+(время распознавания на документ — нужно для оценки общей скорости пайплайна).
+
+Примеры:
+  python src/ocr.py --engine paddle
+  python src/ocr.py --engine tesseract --tesseract-cmd "C:/Program Files/Tesseract-OCR/tesseract.exe"
+  python src/ocr.py --engine paddle --force          # перераспознать заново
+"""
+from __future__ import annotations
+
+import argparse
 import json
-import os
+import time
 from pathlib import Path
-import pytesseract
-import cv2
 
-# --- НАСТРОЙКИ ---
-CURRENT_DIR = Path(__file__).resolve().parent 
-BASE_DIR = CURRENT_DIR.parent
-INPUT_JSONL = BASE_DIR / "data" / "dataset.jsonl"         # Ваш исходный файл
-OUTPUT_JSONL = BASE_DIR / "data" / "dataset_final.jsonl"   # Файл, куда запишем всё вместе
-IMAGES_DIR = BASE_DIR / "data" / "raw_img"                   # Папка с фото
-OCR_DIR = BASE_DIR / "ocr_output"                  # Папка для сырых текстов OCR
+from config import IMAGES_DIR, OCR_DIR
 
-pytesseract.pytesseract.tesseract_cmd = r'C:\Program Files\Tesseract-OCR\tesseract.exe'
 
-os.makedirs(OCR_DIR, exist_ok=True)
+# --------------------------------------------------------------------------- Tesseract
+def make_tesseract(cmd: str | None):
+    import cv2
+    import pytesseract
 
-def preprocess_image(image_path):
-    """Улучшаем картинку для OCR"""
-    image = cv2.imread(image_path)
-    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
-    thresh = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY | cv2.THRESH_OTSU)[1]
-    return thresh
+    if cmd:
+        pytesseract.pytesseract.tesseract_cmd = cmd
 
-def json_to_ideal_text(gt):
-    """Генерирует идеальный текст из Ground Truth (JSON)"""
-    text_parts = []
-    text_parts.append(f"Счет-фактура № {gt['document_info']['number']}")
-    
-    seller = gt['parties']['seller']
-    text_parts.append(f"Продавец: {seller['name']}")
-    text_parts.append(f"ИНН/КПП продавца: {seller['inn']}/{seller['kpp']}")
-    text_parts.append(f"Адрес продавца: {seller['address']}")
-    
-    buyer = gt['parties']['buyer']
-    text_parts.append(f"Покупатель: {buyer['name']}")
-    text_parts.append(f"Адрес покупателя: {buyer['address']}")
-    
-    text_parts.append("\nТовары (описание, цена, кол-во, сумма):")
-    for item in gt['terms']['items']:
-        text_parts.append(f"{item.get('item_name', '')} | {item.get('price', '')} | {item.get('quantity', '')} | {item.get('total_amount', '')}")
-        
-    return "\n".join(text_parts)
+    def run(img_path: Path) -> str:
+        image = cv2.imread(str(img_path))
+        gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+        thresh = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY | cv2.THRESH_OTSU)[1]
+        return pytesseract.image_to_string(thresh, lang="rus+eng", config="--psm 4")
 
-def process_dataset():
-    final_records = []
-    
-    with open(INPUT_JSONL, 'r', encoding='utf-8') as f:
-        lines = f.readlines()
+    return run
 
-    for line in lines:
-        record = json.loads(line)
-        
-        # 1. Определяем имя файла (картинки и текста)
-        # Если в JSONL есть text_path, берем имя оттуда. Иначе ищем по-другому.
-        base_name = "unknown"
-        if "text_path" in record:
-            base_name = Path(record["text_path"]).stem
-        elif "image_path" in record:
-            base_name = Path(record["image_path"]).stem
-        
-        img_path = os.path.join(IMAGES_DIR, f"{base_name}.jpg") # или .png
-        ocr_path = os.path.join(OCR_DIR, f"{base_name}.txt")
-        
-        # 2. ДЕЛАЕМ OCR (если файла нет)
-        if os.path.exists(ocr_path):
-            print(f"[OCR] {base_name}.txt уже существует. Читаем...")
-            with open(ocr_path, 'r', encoding='utf-8') as txt_f:
-                ocr_text = txt_f.read()
+
+# --------------------------------------------------------------------------- PaddleOCR
+def _boxes_to_lines(items: list[tuple[list[float], str]], y_tol: float = 0.6) -> str:
+    """Собирает распознанные фрагменты в строки по вертикали (сохраняет табличную раскладку).
+
+    items: [(x_min, y_min, x_max, y_max), text]
+    """
+    if not items:
+        return ""
+    items = sorted(items, key=lambda it: (it[0][1] + it[0][3]) / 2)
+    lines: list[list] = []
+    for box, text in items:
+        yc, h = (box[1] + box[3]) / 2, box[3] - box[1]
+        if lines:
+            last = lines[-1]
+            lyc = sum((b[1] + b[3]) / 2 for b, _ in last) / len(last)
+            lh = sum(b[3] - b[1] for b, _ in last) / len(last)
+            if abs(yc - lyc) < y_tol * max(h, lh):
+                last.append((box, text))
+                continue
+        lines.append([(box, text)])
+    return "\n".join(" ".join(t for _, t in sorted(line, key=lambda it: it[0][0])) for line in lines)
+
+
+def make_paddle(lang: str):
+    from paddleocr import PaddleOCR
+
+    try:  # PaddleOCR 3.x
+        ocr = PaddleOCR(lang=lang, use_doc_orientation_classify=False,
+                        use_doc_unwarping=False, use_textline_orientation=False,
+                        # oneDNN в paddle 3.x на Windows CPU падает (ConvertPirAttribute2RuntimeAttribute)
+                        enable_mkldnn=False)
+        v3 = True
+    except TypeError:  # PaddleOCR 2.x
+        ocr = PaddleOCR(lang=lang, use_angle_cls=False, show_log=False)
+        v3 = False
+
+    def run(img_path: Path) -> str:
+        items = []
+        if v3:
+            for res in ocr.predict(str(img_path)):
+                for box, text in zip(res["rec_boxes"], res["rec_texts"]):
+                    items.append(([float(v) for v in box], text))
         else:
-            print(f"[OCR] Распознаем {base_name}...")
-            try:
-                processed_img = preprocess_image(img_path)
-                ocr_text = pytesseract.image_to_string(processed_img, lang='rus+eng', config='--psm 4')
-                with open(ocr_path, 'w', encoding='utf-8') as txt_f:
-                    txt_f.write(ocr_text)
-            except Exception as e:
-                print(f"  ОШИБКА OCR: {e}")
-                ocr_text = ""
-                
-        # 3. ГЕНЕРИРУЕМ ИДЕАЛЬНЫЙ ТЕКСТ
-        ideal_text = json_to_ideal_text(record["ground_truth"])
-        
-        # 4. СОБИРАЕМ НОВУЮ ЗАПИСЬ
-        final_record = {
-            "id": base_name,
-            "prompt": record["prompt"],
-            "ground_truth": record["ground_truth"],
-            "ocr_text": ocr_text,
-            "ideal_text": ideal_text
-        }
-        final_records.append(final_record)
-        
-    # Сохраняем в новый файл
-    with open(OUTPUT_JSONL, 'w', encoding='utf-8') as out_f:
-        for rec in final_records:
-            out_f.write(json.dumps(rec, ensure_ascii=False) + "\n")
-            
-    print(f"\nГотово! Все данные (OCR + идеальный текст + эталон) собраны в {OUTPUT_JSONL}")
+            for line in ocr.ocr(str(img_path), cls=False)[0] or []:
+                pts, (text, _conf) = line
+                xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+                items.append(([min(xs), min(ys), max(xs), max(ys)], text))
+        return _boxes_to_lines(items)
+
+    return run
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--engine", choices=["tesseract", "paddle"], required=True)
+    ap.add_argument("--tesseract-cmd", default=None, help="путь к tesseract.exe (если его нет в PATH)")
+    ap.add_argument("--paddle-lang", default="ru")
+    ap.add_argument("--force", action="store_true", help="перезаписать существующие .txt")
+    args = ap.parse_args()
+
+    out_dir = OCR_DIR / args.engine
+    out_dir.mkdir(parents=True, exist_ok=True)
+    timing_path = out_dir / "_timing.json"
+    timing = json.loads(timing_path.read_text(encoding="utf-8")) if timing_path.exists() else {}
+
+    run = make_tesseract(args.tesseract_cmd) if args.engine == "tesseract" else make_paddle(args.paddle_lang)
+    images = sorted(IMAGES_DIR.glob("*.jpg")) + sorted(IMAGES_DIR.glob("*.png"))
+    for i, img in enumerate(images, 1):
+        txt = out_dir / f"{img.stem}.txt"
+        if txt.exists() and not args.force:
+            continue
+        t0 = time.perf_counter()
+        text = run(img)
+        timing[img.stem] = round(time.perf_counter() - t0, 3)
+        txt.write_text(text, encoding="utf-8")
+        print(f"[{i}/{len(images)}] {img.stem}: {len(text)} симв., {timing[img.stem]} с")
+        timing_path.write_text(json.dumps(timing, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(f"Готово: {out_dir}")
+
 
 if __name__ == "__main__":
-    process_dataset()
+    main()

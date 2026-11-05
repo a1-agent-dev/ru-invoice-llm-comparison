@@ -1,0 +1,11 @@
+# Python 3.10–3.12 (у paddlepaddle нет колёс под 3.14)
+requests>=2.31
+python-dotenv>=1.0
+numpy>=1.26
+pandas>=2.1
+matplotlib>=3.8
+opencv-python-headless>=4.8
+# OCR
+pytesseract>=0.3.10      # + сам Tesseract с языком rus: https://github.com/UB-Mannheim/tesseract/wiki
+paddlepaddle>=3.0
+paddleocr>=3.0

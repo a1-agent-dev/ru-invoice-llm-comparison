@@ -1,0 +1,4 @@
+﻿ocr,model,model_label,repeats,field_agreement,doc_agreement,n_unstable_fields,accuracy_min,accuracy_max,accuracy_std
+paddle,gigachat:GigaChat-2,GigaChat-2 Lite,3,0.9963235294117647,0.9705882352941176,1,0.9816176470588235,0.9852941176470589,0.0017331048558494272
+paddle,gigachat:GigaChat-2-Max,GigaChat-2 Max,3,1.0,1.0,0,0.9926470588235294,0.9926470588235294,0.0
+paddle,gigachat:GigaChat-2-Pro,GigaChat-2 Pro,3,1.0,1.0,0,0.9889705882352942,0.9889705882352942,1.1102230246251565e-16

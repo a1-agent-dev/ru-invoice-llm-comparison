@@ -1,0 +1,65 @@
+﻿ocr,model,model_label,field,field_label,n,accuracy,tp,fp,fn,precision,recall,f1
+paddle,gigachat:GigaChat-2,GigaChat-2 Lite,buyer_inn,ИНН покупателя,102,1.0,102,0,0,1.0,1.0,1.0
+paddle,gigachat:GigaChat-2,GigaChat-2 Lite,buyer_kpp,КПП покупателя,102,1.0,102,0,0,1.0,1.0,1.0
+paddle,gigachat:GigaChat-2,GigaChat-2 Lite,invoice_date,Дата СФ,102,1.0,87,0,0,1.0,1.0,1.0
+paddle,gigachat:GigaChat-2,GigaChat-2 Lite,invoice_number,Номер СФ,102,0.9411764705882353,81,6,6,0.9310344827586207,0.9310344827586207,0.9310344827586207
+paddle,gigachat:GigaChat-2,GigaChat-2 Lite,seller_inn,ИНН продавца,102,1.0,102,0,0,1.0,1.0,1.0
+paddle,gigachat:GigaChat-2,GigaChat-2 Lite,seller_kpp,КПП продавца,102,1.0,102,0,0,1.0,1.0,1.0
+paddle,gigachat:GigaChat-2,GigaChat-2 Lite,total_sum,Сумма с НДС,102,0.9705882352941176,99,3,3,0.9705882352941176,0.9705882352941176,0.9705882352941176
+paddle,gigachat:GigaChat-2,GigaChat-2 Lite,vat_sum,Сумма НДС,102,0.9607843137254902,98,3,4,0.9702970297029703,0.9607843137254902,0.9655172413793103
+paddle,gigachat:GigaChat-2-Max,GigaChat-2 Max,buyer_inn,ИНН покупателя,102,1.0,102,0,0,1.0,1.0,1.0
+paddle,gigachat:GigaChat-2-Max,GigaChat-2 Max,buyer_kpp,КПП покупателя,102,1.0,102,0,0,1.0,1.0,1.0
+paddle,gigachat:GigaChat-2-Max,GigaChat-2 Max,invoice_date,Дата СФ,102,1.0,87,0,0,1.0,1.0,1.0
+paddle,gigachat:GigaChat-2-Max,GigaChat-2 Max,invoice_number,Номер СФ,102,0.9411764705882353,81,6,6,0.9310344827586207,0.9310344827586207,0.9310344827586207
+paddle,gigachat:GigaChat-2-Max,GigaChat-2 Max,seller_inn,ИНН продавца,102,1.0,102,0,0,1.0,1.0,1.0
+paddle,gigachat:GigaChat-2-Max,GigaChat-2 Max,seller_kpp,КПП продавца,102,1.0,102,0,0,1.0,1.0,1.0
+paddle,gigachat:GigaChat-2-Max,GigaChat-2 Max,total_sum,Сумма с НДС,102,1.0,102,0,0,1.0,1.0,1.0
+paddle,gigachat:GigaChat-2-Max,GigaChat-2 Max,vat_sum,Сумма НДС,102,1.0,102,0,0,1.0,1.0,1.0
+paddle,gigachat:GigaChat-2-Pro,GigaChat-2 Pro,buyer_inn,ИНН покупателя,102,1.0,102,0,0,1.0,1.0,1.0
+paddle,gigachat:GigaChat-2-Pro,GigaChat-2 Pro,buyer_kpp,КПП покупателя,102,1.0,102,0,0,1.0,1.0,1.0
+paddle,gigachat:GigaChat-2-Pro,GigaChat-2 Pro,invoice_date,Дата СФ,102,1.0,87,0,0,1.0,1.0,1.0
+paddle,gigachat:GigaChat-2-Pro,GigaChat-2 Pro,invoice_number,Номер СФ,102,0.9117647058823529,81,9,6,0.9,0.9310344827586207,0.9152542372881356
+paddle,gigachat:GigaChat-2-Pro,GigaChat-2 Pro,seller_inn,ИНН продавца,102,1.0,102,0,0,1.0,1.0,1.0
+paddle,gigachat:GigaChat-2-Pro,GigaChat-2 Pro,seller_kpp,КПП продавца,102,1.0,102,0,0,1.0,1.0,1.0
+paddle,gigachat:GigaChat-2-Pro,GigaChat-2 Pro,total_sum,Сумма с НДС,102,1.0,102,0,0,1.0,1.0,1.0
+paddle,gigachat:GigaChat-2-Pro,GigaChat-2 Pro,vat_sum,Сумма НДС,102,1.0,102,0,0,1.0,1.0,1.0
+paddle,regex:baseline,Regex (без LLM),buyer_inn,ИНН покупателя,34,0.9705882352941176,33,0,1,1.0,0.9705882352941176,0.9850746268656716
+paddle,regex:baseline,Regex (без LLM),buyer_kpp,КПП покупателя,34,0.9705882352941176,33,0,1,1.0,0.9705882352941176,0.9850746268656716
+paddle,regex:baseline,Regex (без LLM),invoice_date,Дата СФ,34,0.9117647058823529,26,0,3,1.0,0.896551724137931,0.9454545454545454
+paddle,regex:baseline,Regex (без LLM),invoice_number,Номер СФ,34,0.8529411764705882,24,2,5,0.9230769230769231,0.8275862068965517,0.8727272727272727
+paddle,regex:baseline,Regex (без LLM),seller_inn,ИНН продавца,34,1.0,34,0,0,1.0,1.0,1.0
+paddle,regex:baseline,Regex (без LLM),seller_kpp,КПП продавца,34,1.0,34,0,0,1.0,1.0,1.0
+paddle,regex:baseline,Regex (без LLM),total_sum,Сумма с НДС,34,0.7058823529411765,24,9,10,0.7272727272727273,0.7058823529411765,0.7164179104477613
+paddle,regex:baseline,Regex (без LLM),vat_sum,Сумма НДС,34,0.5,17,16,17,0.5151515151515151,0.5,0.5074626865671642
+tesseract,gigachat:GigaChat-2,GigaChat-2 Lite,buyer_inn,ИНН покупателя,34,0.6470588235294118,22,12,12,0.6470588235294118,0.6470588235294118,0.6470588235294118
+tesseract,gigachat:GigaChat-2,GigaChat-2 Lite,buyer_kpp,КПП покупателя,34,0.5588235294117647,19,3,15,0.8636363636363636,0.5588235294117647,0.6785714285714287
+tesseract,gigachat:GigaChat-2,GigaChat-2 Lite,invoice_date,Дата СФ,34,0.9705882352941176,29,1,0,0.9666666666666667,1.0,0.983050847457627
+tesseract,gigachat:GigaChat-2,GigaChat-2 Lite,invoice_number,Номер СФ,34,0.9705882352941176,29,1,0,0.9666666666666667,1.0,0.983050847457627
+tesseract,gigachat:GigaChat-2,GigaChat-2 Lite,seller_inn,ИНН продавца,34,0.7058823529411765,24,10,10,0.7058823529411765,0.7058823529411765,0.7058823529411765
+tesseract,gigachat:GigaChat-2,GigaChat-2 Lite,seller_kpp,КПП продавца,34,0.7058823529411765,24,4,10,0.8571428571428571,0.7058823529411765,0.7741935483870968
+tesseract,gigachat:GigaChat-2,GigaChat-2 Lite,total_sum,Сумма с НДС,34,0.9117647058823529,31,3,3,0.9117647058823529,0.9117647058823529,0.9117647058823528
+tesseract,gigachat:GigaChat-2,GigaChat-2 Lite,vat_sum,Сумма НДС,34,0.7647058823529411,26,8,8,0.7647058823529411,0.7647058823529411,0.7647058823529412
+tesseract,gigachat:GigaChat-2-Max,GigaChat-2 Max,buyer_inn,ИНН покупателя,34,0.7058823529411765,24,10,10,0.7058823529411765,0.7058823529411765,0.7058823529411765
+tesseract,gigachat:GigaChat-2-Max,GigaChat-2 Max,buyer_kpp,КПП покупателя,34,0.8235294117647058,28,6,6,0.8235294117647058,0.8235294117647058,0.8235294117647058
+tesseract,gigachat:GigaChat-2-Max,GigaChat-2 Max,invoice_date,Дата СФ,34,1.0,29,0,0,1.0,1.0,1.0
+tesseract,gigachat:GigaChat-2-Max,GigaChat-2 Max,invoice_number,Номер СФ,34,1.0,29,0,0,1.0,1.0,1.0
+tesseract,gigachat:GigaChat-2-Max,GigaChat-2 Max,seller_inn,ИНН продавца,34,0.7941176470588235,27,7,7,0.7941176470588235,0.7941176470588235,0.7941176470588235
+tesseract,gigachat:GigaChat-2-Max,GigaChat-2 Max,seller_kpp,КПП продавца,34,0.7941176470588235,27,7,7,0.7941176470588235,0.7941176470588235,0.7941176470588235
+tesseract,gigachat:GigaChat-2-Max,GigaChat-2 Max,total_sum,Сумма с НДС,34,0.9705882352941176,33,1,1,0.9705882352941176,0.9705882352941176,0.9705882352941176
+tesseract,gigachat:GigaChat-2-Max,GigaChat-2 Max,vat_sum,Сумма НДС,34,0.9705882352941176,33,1,1,0.9705882352941176,0.9705882352941176,0.9705882352941176
+tesseract,gigachat:GigaChat-2-Pro,GigaChat-2 Pro,buyer_inn,ИНН покупателя,34,0.7352941176470589,25,9,9,0.7352941176470589,0.7352941176470589,0.735294117647059
+tesseract,gigachat:GigaChat-2-Pro,GigaChat-2 Pro,buyer_kpp,КПП покупателя,34,0.7352941176470589,25,9,9,0.7352941176470589,0.7352941176470589,0.735294117647059
+tesseract,gigachat:GigaChat-2-Pro,GigaChat-2 Pro,invoice_date,Дата СФ,34,0.9705882352941176,29,1,0,0.9666666666666667,1.0,0.983050847457627
+tesseract,gigachat:GigaChat-2-Pro,GigaChat-2 Pro,invoice_number,Номер СФ,34,1.0,29,0,0,1.0,1.0,1.0
+tesseract,gigachat:GigaChat-2-Pro,GigaChat-2 Pro,seller_inn,ИНН продавца,34,0.7941176470588235,27,7,7,0.7941176470588235,0.7941176470588235,0.7941176470588235
+tesseract,gigachat:GigaChat-2-Pro,GigaChat-2 Pro,seller_kpp,КПП продавца,34,0.7941176470588235,27,7,7,0.7941176470588235,0.7941176470588235,0.7941176470588235
+tesseract,gigachat:GigaChat-2-Pro,GigaChat-2 Pro,total_sum,Сумма с НДС,34,0.9705882352941176,33,1,1,0.9705882352941176,0.9705882352941176,0.9705882352941176
+tesseract,gigachat:GigaChat-2-Pro,GigaChat-2 Pro,vat_sum,Сумма НДС,34,0.9705882352941176,33,1,1,0.9705882352941176,0.9705882352941176,0.9705882352941176
+tesseract,regex:baseline,Regex (без LLM),buyer_inn,ИНН покупателя,34,0.5882352941176471,20,6,14,0.7692307692307693,0.5882352941176471,0.6666666666666667
+tesseract,regex:baseline,Regex (без LLM),buyer_kpp,КПП покупателя,34,0.6470588235294118,22,4,12,0.8461538461538461,0.6470588235294118,0.7333333333333334
+tesseract,regex:baseline,Regex (без LLM),invoice_date,Дата СФ,34,0.9411764705882353,27,0,2,1.0,0.9310344827586207,0.9642857142857143
+tesseract,regex:baseline,Regex (без LLM),invoice_number,Номер СФ,34,0.9411764705882353,27,0,2,1.0,0.9310344827586207,0.9642857142857143
+tesseract,regex:baseline,Regex (без LLM),seller_inn,ИНН продавца,34,0.6470588235294118,22,4,12,0.8461538461538461,0.6470588235294118,0.7333333333333334
+tesseract,regex:baseline,Regex (без LLM),seller_kpp,КПП продавца,34,0.7058823529411765,24,2,10,0.9230769230769231,0.7058823529411765,0.8000000000000002
+tesseract,regex:baseline,Regex (без LLM),total_sum,Сумма с НДС,34,0.3235294117647059,11,9,23,0.55,0.3235294117647059,0.4074074074074075
+tesseract,regex:baseline,Regex (без LLM),vat_sum,Сумма НДС,34,0.35294117647058826,12,8,22,0.6,0.35294117647058826,0.4444444444444445
