@@ -5,6 +5,7 @@ numpy>=1.26
 pandas>=2.1
 matplotlib>=3.8
 opencv-python-headless>=4.8
+pyarrow>=15      # только для scripts/import_hf_dataset.py
 # OCR
 pytesseract>=0.3.10      # + сам Tesseract с языком rus: https://github.com/UB-Mannheim/tesseract/wiki
 paddlepaddle>=3.0

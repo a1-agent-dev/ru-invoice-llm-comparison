@@ -12,6 +12,9 @@
     в бланке не заполнены («№ -- от --») — эталон null. В старой разметке
     у 4 из них стоял номер, которого на документе нет.
 
+Плюс документы из датасета Hugging Face (data/hf_labels.jsonl, создаётся
+scripts/import_hf_dataset.py): 6 УПД и 50 счетов-фактур другого макета.
+
 Запуск:  python scripts/build_ground_truth.py
 """
 import json
@@ -19,7 +22,15 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "data" / "dataset.jsonl"
+HF = ROOT / "data" / "hf_labels.jsonl"
 DST = ROOT / "data" / "ground_truth.jsonl"
+FIELDS = ["seller_inn", "seller_kpp", "buyer_inn", "buyer_kpp",
+          "invoice_number", "invoice_date", "total_sum", "vat_sum"]
+
+# Поля, которых нет в разметке датасета, — взяты с изображения вручную
+HF_FIXES = {
+    "upd_doc_1_aug_1": {"vat_sum": 72000.0},
+}
 
 # Сверено вручную по изображениям: (статус УПД, дата или None)
 VERIFIED = {
@@ -75,6 +86,9 @@ def main() -> None:
         buyer_kpp = buyer["inn"][:4] + "01001"
         out.append({
             "id": doc_id,
+            "doc_type": "upd",
+            "layout": "upd",
+            "source": "dataset.jsonl + ручная сверка",
             "upd_status": status,
             "vat_rates": sorted({i.get("vat_rate", "") for i in items}),
             "n_items": len(items),
@@ -89,7 +103,37 @@ def main() -> None:
                 "vat_sum": float(vat),
             },
         })
-    out.sort(key=lambda r: int(r["id"].split("_")[2]))
+    known = {r["id"] for r in out}
+
+    # --- документы, добавленные из датасета Hugging Face (scripts/import_hf_dataset.py)
+    if HF.exists():
+        for line in HF.read_text(encoding="utf-8").splitlines():
+            h = json.loads(line)
+            if h["id"] in known:
+                continue
+            f = dict(h["fields"])
+            notes = []
+            for field, value in HF_FIXES.get(h["id"], {}).items():
+                f[field] = value
+                notes.append(f"{field}: сверено по фото")
+            # Покупатель-ИП (ИНН из 12 цифр): КПП у ИП не бывает и на бланке его нет -> эталон null.
+            # Это проверка модели на выдумывание значения (см. аудит).
+            nullable = {"buyer_kpp"} if len(f.get("buyer_inn") or "") == 12 else set()
+            if "buyer_kpp" in nullable:
+                notes.append("покупатель — ИП, КПП нет")
+            missing = [k for k in FIELDS if f.get(k) is None and k not in nullable]
+            if missing:
+                raise SystemExit(f"{h['id']}: не заполнены {missing} — проверьте по фото и добавьте в HF_FIXES")
+            out.append({
+                "id": h["id"],
+                "doc_type": h["doc_type"],
+                "layout": h["doc_type"] if h["doc_type"] == "upd" else f"{h['doc_type']}_v{h['template_variant']}",
+                "source": "HF doc2json-vlm-full" + (" (" + "; ".join(notes) + ")" if notes else ""),
+                "upd_status": h["upd_status"],
+                "fields": {k: f[k] for k in FIELDS},
+            })
+
+    out.sort(key=lambda r: (r["doc_type"] != "upd", r["doc_type"], int(r["id"].split("_doc_")[1].split("_")[0])))
     DST.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in out) + "\n", encoding="utf-8")
     print(f"{len(out)} документов -> {DST}")
 

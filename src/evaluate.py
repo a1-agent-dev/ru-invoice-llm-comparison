@@ -36,7 +36,8 @@ from config import (FIELD_LABELS, FIELDS, FIG_DIR, GT_PATH, METRICS_DIR, MODEL_L
 
 # ============================================================== нормализация
 DASHES = re.compile(r"[‐-―−]")
-LAT2CYR = str.maketrans("ABCEHKMOPTXY", "АВСЕНКМОРТХУ")  # латиница-двойники в номерах
+# латинские и греческие буквы-двойники в номерах -> кириллица (OCR выдаёт «CФ», «CΦ» вместо «СФ»)
+LAT2CYR = str.maketrans("ABCEHKMOPTXY" + "ΑΒΕΗΚΜΟΡΤΧΥΦ", "АВСЕНКМОРТХУ" + "АВЕНКМОРТХУФ")
 MONTHS = {m: i for i, m in enumerate(["январ", "феврал", "март", "апрел", "ма", "июн", "июл",
                                       "август", "сентябр", "октябр", "ноябр", "декабр"], 1)}
 
@@ -110,6 +111,16 @@ def equal(field, a, b) -> bool:
     return a == b
 
 
+REFUSAL_MARKERS = ("чувствительными темами", "не обладает собственным мнением",
+                   "временно ограничены", "не могу ответить")
+
+
+def is_refusal(raw) -> bool:
+    """Шаблонный отказ встроенного цензора модели вместо ответа (у GigaChat — фиксированный текст)."""
+    return isinstance(raw, str) and not raw.lstrip().startswith("{") and any(
+        m in raw.lower() for m in REFUSAL_MARKERS)
+
+
 # ============================================================== загрузка
 def load_gt() -> dict:
     gt = {}
@@ -150,7 +161,13 @@ def score_rows(runs, gt) -> pd.DataFrame:
         for f in FIELDS:
             gv = NORM[f](g[f])
             if r["status"] == "api_error" or parsed is None:
-                pv, cat = None, ("api_error" if r["status"] == "api_error" else "invalid_json")
+                if r["status"] == "api_error":
+                    cat = "api_error"
+                elif is_refusal(r.get("raw_response")):
+                    cat = "refused"
+                else:
+                    cat = "invalid_json"
+                pv = None
             else:
                 pv = NORM[f](parsed.get(f))
                 if equal(f, pv, gv):
@@ -162,7 +179,8 @@ def score_rows(runs, gt) -> pd.DataFrame:
                 else:
                     cat = "wrong_value"
             rows.append({"ocr": r["ocr"], "model": r["model"], "id": r["id"], "repeat": r.get("repeat", 0),
-                         "field": f, "gt": gv, "pred": pv, "category": cat, "correct": cat == "correct",
+                         "doc_type": gt[r["id"]].get("doc_type", "upd"),
+                         "layout": gt[r["id"]].get("layout", "upd"), "field": f, "gt": gv, "pred": pv, "category": cat, "correct": cat == "correct",
                          "gt_present": gv is not None, "pred_present": pv is not None})
     return pd.DataFrame(rows)
 
@@ -205,11 +223,16 @@ def ocr_recoverable(field, gv, text: str) -> bool:
     flat = re.sub(r"\s+", "", text).lower()
     if field in ("total_sum", "vat_sum"):
         if gv == 0:
-            return "безндс" in flat or "0,00" in flat
-        return f"{gv:.2f}".replace(".", ",") in flat
+            return "безндс" in flat or "0,00" in flat or re.search(r"ндс:?0(?!\d)", flat) is not None
+        # «240 000,00» (УПД; в тексте суммы могут идти вплотную: «40000,00240000,00»)
+        # или «628 200» (счёт-фактура) — целое число без соседних цифр
+        return (f"{gv:.2f}".replace(".", ",") in flat
+                or re.search(rf"(?<!\d){int(gv)}(?![\d,])", flat) is not None)
     if field == "invoice_date":
         d, m, y = gv.split(".")
         return f"{int(d)}{RU_MONTHS_GEN[int(m) - 1]}{y}" in flat or gv in flat
+    if field == "invoice_number":  # латиница-двойники приравниваются к кириллице, как при оценке ответов
+        return norm_number(gv) in re.sub(r"\s+", "", text).upper().translate(LAT2CYR)
     return str(gv).lower() in flat
 
 
@@ -237,9 +260,13 @@ def ocr_quality(gt) -> pd.DataFrame:
 PALETTE = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"]
 GRAY = "#8a8985"
 CAT_COLORS = {"correct": "#1baf7a", "wrong_value": "#eb6834", "missed": "#eda100",
-              "hallucinated": "#e34948", "invalid_json": "#6250d6", "api_error": GRAY}
+              "hallucinated": "#e34948", "invalid_json": "#6250d6", "refused": "#e87ba4", "api_error": GRAY}
 CAT_LABELS = {"correct": "Верно", "wrong_value": "Неверное значение", "missed": "Пропуск (null)",
-              "hallucinated": "Галлюцинация", "invalid_json": "Невалидный JSON", "api_error": "Ошибка API"}
+              "hallucinated": "Галлюцинация", "invalid_json": "Невалидный JSON",
+              "refused": "Отказ модели (цензор)", "api_error": "Ошибка API"}
+LAYOUT_LABELS = {"upd": "УПД (бланк)", "invoice_factura": "Счёт-фактура",
+                 "invoice_factura_v1": "СФ: текст", "invoice_factura_v2": "СФ: текст, цветной",
+                 "invoice_factura_v3": "СФ: таблица"}
 
 
 def model_colors(models):
@@ -273,7 +300,7 @@ def save(fig, name):
     plt.close(fig)
 
 
-def make_figures(summary, field_df, err_df, scored, ocr_df, doc_df):
+def make_figures(summary, field_df, err_df, scored, ocr_df, doc_df, type_df):
     plt = setup_mpl()
     ocrs = sorted(summary.ocr.unique())
     main_ocr = "paddle" if "paddle" in ocrs else ocrs[0]
@@ -435,15 +462,37 @@ def make_figures(summary, field_df, err_df, scored, ocr_df, doc_df):
     dd = doc_df[doc_df.ocr == main_ocr].pivot_table(index="id", columns="model", values="field_acc")
     dd = dd.reindex(columns=models)
     dd = dd.loc[dd.mean(axis=1).sort_values().index]
-    fig, ax = plt.subplots(figsize=(0.9 * len(models) + 3, 0.22 * len(dd) + 1.5))
+    fig, ax = plt.subplots(figsize=(0.9 * len(models) + 3, 0.16 * len(dd) + 1.5))
     im = ax.imshow(dd.to_numpy(), cmap="Blues", vmin=0, vmax=1, aspect="auto")
     ax.set_xticks(range(len(models)), labels, rotation=30, ha="right")
-    ax.set_yticks(range(len(dd)), [i.replace("upd_doc_", "doc ").replace("_aug_1", "") for i in dd.index],
-                  fontsize=7)
+    short = lambda i: (i.replace("invoice_factura_doc_", "СФ ").replace("upd_doc_", "УПД ")  # noqa: E731
+                       .replace("_aug_1", ""))
+    ax.set_yticks(range(len(dd)), [short(i) for i in dd.index], fontsize=6)
     ax.grid(False)
     fig.colorbar(im, ax=ax, fraction=0.04, pad=0.02, label="Доля верных полей")
     ax.set_title("Сложность документов")
     save(fig, "09_documents_heatmap")
+
+    # 10. Точность по макетам документов
+    td = type_df[(type_df.level == "layout") & (type_df.ocr == main_ocr)]
+    layouts = sorted(td.group.unique(), key=lambda s: (s != "upd", s))
+    if len(layouts) > 1:
+        fig, ax = plt.subplots(figsize=(9, 4.5))
+        x = np.arange(len(layouts))
+        w = 0.8 / len(models_fixed)
+        for i, m in enumerate(models_fixed):
+            vals = [td[(td.model == m) & (td.group == lo)].accuracy.mean() for lo in layouts]
+            ax.bar(x + (i - (len(models_fixed) - 1) / 2) * w, vals, width=w * 0.9, color=colors[m],
+                   label=model_label(m), edgecolor="white", linewidth=0.5)
+        n_docs = [int(td[td.group == lo].n_docs.max()) for lo in layouts]
+        ax.set_xticks(x, [f"{LAYOUT_LABELS.get(lo, lo)}\n(n={n})" for lo, n in zip(layouts, n_docs)])
+        ax.set_ylim(0, 1.05)
+        ax.yaxis.set_major_formatter(plt.FuncFormatter(lambda v, _: f"{v:.0%}"))
+        ax.grid(axis="x", visible=False)
+        ax.set_ylabel("Accuracy")
+        ax.set_title(f"Точность по макетам документов (OCR: {main_ocr})")
+        ax.legend(loc="upper left", bbox_to_anchor=(1.01, 1))
+        save(fig, "10_accuracy_by_layout")
 
 
 # ============================================================== основной расчёт
@@ -465,8 +514,9 @@ def main():
     meta = pd.DataFrame([{"ocr": r["ocr"], "model": r["model"], "id": r["id"], "repeat": r.get("repeat", 0),
                           "status": r["status"], "had_markdown": r.get("had_markdown", False),
                           "latency_s": r.get("latency_s"), "input_tokens": r.get("input_tokens", 0),
-                          "output_tokens": r.get("output_tokens", 0)} for r in runs])
-    scored = scored.merge(meta, on=["ocr", "model", "id", "repeat"], how="left")
+                          "output_tokens": r.get("output_tokens", 0),
+                          "raw": r.get("raw_response")} for r in runs])
+    scored = scored.merge(meta.drop(columns="raw"), on=["ocr", "model", "id", "repeat"], how="left")
     METRICS_DIR.mkdir(parents=True, exist_ok=True)
     scored.to_csv(METRICS_DIR / "per_field_predictions.csv", index=False, encoding="utf-8-sig")
 
@@ -485,6 +535,20 @@ def main():
     doc_df = (scored.groupby(["ocr", "model", "id", "repeat"])
               .agg(field_acc=("correct", "mean"), exact=("correct", "all")).reset_index())
     doc_df.to_csv(METRICS_DIR / "document_metrics.csv", index=False, encoding="utf-8-sig")
+
+    # --- по типу документа и макету
+    bt = []
+    for level in ("doc_type", "layout"):
+        for (o, m, grp), g in scored.groupby(["ocr", "model", level]):
+            hall = g[~g.gt_present]
+            bt.append({"level": level, "group": grp, "ocr": o, "model": m, "model_label": model_label(m),
+                       "n_docs": g.id.nunique(), "accuracy": g.correct.mean(),
+                       "doc_exact_match": g.groupby(["id", "repeat"]).correct.all().mean(),
+                       "macro_f1": np.mean([prf(gf)["f1"] for _, gf in g.groupby("field")]),
+                       "n_empty_fields": int((~g.gt_present).sum()),
+                       "hallucination_rate_on_empty": hall.pred_present.mean() if len(hall) else np.nan})
+    type_df = pd.DataFrame(bt)
+    type_df.to_csv(METRICS_DIR / "by_doc_type.csv", index=False, encoding="utf-8-sig")
 
     # --- структура ошибок
     err_df = (scored.groupby(["ocr", "model"]).category.value_counts(normalize=True)
@@ -513,6 +577,7 @@ def main():
             "macro_f1": fm.f1.mean(), **{f"micro_{k}": v for k, v in prf(g).items() if k in ("precision", "recall", "f1")},
             "doc_exact_match": per_doc_exact.mean(), "exact_ci_low": elo, "exact_ci_high": ehi,
             "schema_valid_rate": (req.status == "success").mean(),
+            "refusal_rate": req.raw.map(is_refusal).mean() if "raw" in req else np.nan,
             "markdown_wrapped_rate": req.had_markdown.fillna(False).astype(bool).mean(),
             "api_error_rate": (req.status == "api_error").mean(),
             "hallucination_rate_on_empty": (hall.pred_present.mean() if len(hall) else np.nan),
@@ -537,7 +602,7 @@ def main():
     # --- стабильность (если были повторы)
     stab = []
     for (o, m), g in scored.groupby(["ocr", "model"]):
-        if g.repeat.nunique() < 2:
+        if g.repeat.nunique() < 2 or m.startswith("regex"):  # regex детерминирован
             continue
         # repr: None -> 'None' (иначе pandas считает None пропуском и «все null» выглядят как расхождение)
         same = g.groupby(["id", "field"]).pred.agg(lambda s: len({repr(v) for v in s}) == 1)
@@ -577,9 +642,9 @@ def main():
         ocr_sum.to_csv(METRICS_DIR / "ocr_ceiling.csv", encoding="utf-8-sig")
 
     if not args.no_figures:
-        make_figures(summary, field_df, err_df, scored, ocr_df, doc_df)
+        make_figures(summary, field_df, err_df, scored, ocr_df, doc_df, type_df)
 
-    write_report(summary, field_df, mc_df, ocr_df, len(gt), stab_df)
+    write_report(summary, field_df, mc_df, ocr_df, len(gt), stab_df, type_df)
     print(summary[["ocr", "model_label", "accuracy", "macro_f1", "doc_exact_match", "json_valid_rate",
                    "latency_mean_s", "cost_rub_per_1000_docs"]].to_string(index=False))
     print(f"\nТаблицы: {METRICS_DIR}\nГрафики: {FIG_DIR}\nОтчёт:   {RESULTS_DIR / 'report.md'}")
@@ -591,17 +656,17 @@ def _fmt(v, pct=False, nd=2):
     return f"{v:.1%}" if pct else f"{v:.{nd}f}"
 
 
-def write_report(summary, field_df, mc_df, ocr_df, n_docs, stab_df=None):
+def write_report(summary, field_df, mc_df, ocr_df, n_docs, stab_df=None, type_df=None):
     L = [f"# Результаты сравнения LLM ({datetime.now():%d.%m.%Y %H:%M})", "",
          f"Документов в эталоне: {n_docs}. Полей на документ: {len(FIELDS)}.", "",
          "## Сводная таблица", "",
-         "| OCR | Модель | Accuracy [95% ДИ] | Macro-F1 | Doc exact | Валидный JSON | Галлюц. на пустых | "
+         "| OCR | Модель | Accuracy [95% ДИ] | Macro-F1 | Doc exact | Валидный JSON | Отказы цензора | Галлюц. на пустых | "
          "Время LLM, с (сред/p95) | Токены вход/выход | ₽ / 1000 док. |",
-         "|---|---|---|---|---|---|---|---|---|---|"]
+         "|---|---|---|---|---|---|---|---|---|---|---|"]
     for _, r in summary.iterrows():
         L.append(f"| {r.ocr} | {r.model_label} | {_fmt(r.accuracy, True)} [{_fmt(r.acc_ci_low, True)}–"
                  f"{_fmt(r.acc_ci_high, True)}] | {_fmt(r.macro_f1)} | {_fmt(r.doc_exact_match, True)} | "
-                 f"{_fmt(r.json_valid_rate, True)} | {_fmt(r.hallucination_rate_on_empty, True)} | "
+                 f"{_fmt(r.json_valid_rate, True)} | {_fmt(r.refusal_rate, True)} | {_fmt(r.hallucination_rate_on_empty, True)} | "
                  f"{_fmt(r.latency_mean_s)} / {_fmt(r.latency_p95_s)} | {_fmt(r.input_tokens_mean, nd=0)} / "
                  f"{_fmt(r.output_tokens_mean, nd=0)} | {_fmt(r.cost_rub_per_1000_docs)} |")
     llm = summary[summary.tokens_total > 0]
@@ -629,6 +694,18 @@ def write_report(summary, field_df, mc_df, ocr_df, n_docs, stab_df=None):
                 r = fd[(fd.model == m) & (fd.field == f)]
                 cells.append(f"{r.accuracy.mean():.2f} / {r.f1.mean():.2f}" if len(r) else "—")
             L.append(f"| {FIELD_LABELS[f]} | " + " | ".join(cells) + " |")
+    if type_df is not None and type_df.group.nunique() > 1:
+        L += ["", "## Результаты по типу документа и макету", "",
+              "| OCR | Модель | Группа | Документов | Accuracy | Doc exact | Macro-F1 | Галлюц. на пустых (n — пустых полей с учётом повторов) |",
+              "|---|---|---|---|---|---|---|---|"]
+        # сначала типы документов, затем макеты; «upd» и уровень doc_type идут первыми
+        td = type_df.assign(_lvl=(type_df.level != "doc_type"), _g=type_df.group.str.replace("upd", "0"))
+        for _, r in td.sort_values(["ocr", "model_label", "_lvl", "_g"]).iterrows():
+            if r.level == "layout" and r.group == "upd":
+                continue  # совпадает со строкой типа «УПД»
+            hal = f"{_fmt(r.hallucination_rate_on_empty, True)} ({r.n_empty_fields})" if r.n_empty_fields else "—"
+            L.append(f"| {r.ocr} | {r.model_label} | {LAYOUT_LABELS.get(r.group, r.group)} | {r.n_docs} | "
+                     f"{_fmt(r.accuracy, True)} | {_fmt(r.doc_exact_match, True)} | {_fmt(r.macro_f1)} | {hal} |")
     if stab_df is not None and len(stab_df):
         L += ["", "## Стабильность ответов при повторных запросах", "",
               "| OCR | Модель | Повторов | Совпадение полей | Документы целиком совпали | Нестабильных полей | "

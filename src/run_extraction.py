@@ -62,14 +62,18 @@ def main():
             out_path = RAW_DIR / ocr / f"{model_slug(model_key)}.jsonl"
             out_path.parent.mkdir(parents=True, exist_ok=True)
             done = done_keys(out_path)
-            n_err = 0
+            n_err = n_skipped = 0
             print(f"== OCR={ocr}  model={model_key}")
             with out_path.open("a", encoding="utf-8") as f:
                 for rep in range(args.repeats):
                     for doc_id in ids:
                         if (doc_id, rep) in done:
                             continue
-                        ocr_text = (ocr_dir / f"{doc_id}.txt").read_text(encoding="utf-8")
+                        txt_path = ocr_dir / f"{doc_id}.txt"
+                        if not txt_path.exists():  # OCR ещё не готов — обработается при следующем запуске
+                            n_skipped += 1
+                            continue
+                        ocr_text = txt_path.read_text(encoding="utf-8")
                         rec = {"id": doc_id, "model": model_key, "ocr": ocr, "repeat": rep,
                                "ts": datetime.now(timezone.utc).isoformat(timespec="seconds")}
                         try:
@@ -95,6 +99,8 @@ def main():
                             time.sleep(args.sleep)
             if n_err:
                 print(f"   ({n_err} ошибок API — перезапустите команду, они будут повторены)")
+            if n_skipped:
+                print(f"   ({n_skipped} запросов пропущено: нет текста OCR — запустите команду после OCR)")
     print("Готово. Дальше: python src/evaluate.py")
 
 

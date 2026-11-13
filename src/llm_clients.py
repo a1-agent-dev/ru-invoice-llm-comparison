@@ -266,8 +266,35 @@ class RegexBaseline:
             if nums:
                 out["total_sum"] = self._money(nums[-1])
                 out["vat_sum"] = self._money(nums[-2]) if len(nums) >= 3 else 0.0
+
+        # --- Макет «поле: значение» (счёт-фактура из HF-датасета): разделы Продавец / Покупатель / Условия
+        def section(start, end):
+            m = re.search(f"(?:{start})(.*?)(?:{end or chr(92) + 'Z'})", t, re.I | re.S)
+            return m.group(1) if m else ""
+
+        def field_after(label, text, pattern):
+            m = re.search(label + r"\s*:?\s*" + pattern, text, re.I)
+            return m.group(1) if m else None
+
+        seller_txt = section(r"продавец", r"покупатель")
+        buyer_txt = section(r"покупатель", r"товары|позиции|наименование")
+        for prefix, txt in (("seller", seller_txt), ("buyer", buyer_txt)):
+            if out[f"{prefix}_inn"] is None:
+                out[f"{prefix}_inn"] = field_after(r"ИНН", txt, r"(\d{10,12})")
+                out[f"{prefix}_kpp"] = field_after(r"КПП", txt, r"(\d{9})")
+        if out["invoice_number"] is None:
+            out["invoice_number"] = field_after(r"Номер", t, r"([^\s]+)")
+        if out["invoice_date"] is None:
+            out["invoice_date"] = field_after(r"Дата", t, r"(\d{2}\.\d{2}\.\d{4})")
+        if out["total_sum"] is None:
+            terms = section(r"условия", None) or t
+            num = r"(\d{1,3}(?:[  ]\d{3})*(?:,\d{2})?)"
+            vat = field_after(r"Сумма НДС", terms, num)
+            total = field_after(r"Сумма(?! НДС)", terms, num)
+            out["total_sum"] = self._money(total)
+            out["vat_sum"] = self._money(vat) if vat else (0.0 if total else None)
         return LLMResult(text=json.dumps(out, ensure_ascii=False), latency_s=time.perf_counter() - t0,
-                         model_version="regex-v1")
+                         model_version="regex-v2")
 
 
 def make_client(model_key: str):

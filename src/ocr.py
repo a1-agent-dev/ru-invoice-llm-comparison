@@ -19,12 +19,34 @@ from config import IMAGES_DIR, OCR_DIR
 
 
 # --------------------------------------------------------------------------- Tesseract
+def find_tesseract(cmd: str | None) -> str | None:
+    """Явный путь -> TESSERACT_CMD -> PATH -> стандартные папки установки."""
+    import os
+    import shutil
+
+    candidates = [cmd, os.getenv("TESSERACT_CMD"), shutil.which("tesseract"),
+                  r"C:\Program Files\Tesseract-OCR\tesseract.exe",
+                  os.path.expandvars(r"%LOCALAPPDATA%\Programs\Tesseract-OCR\tesseract.exe")]
+    return next((c for c in candidates if c and Path(c).exists()), None)
+
+
 def make_tesseract(cmd: str | None):
     import cv2
     import pytesseract
 
-    if cmd:
-        pytesseract.pytesseract.tesseract_cmd = cmd
+    import os
+
+    from config import ROOT
+    local_tessdata = ROOT / "tools" / "tessdata"  # языковые данные без прав администратора
+    if not os.getenv("TESSDATA_PREFIX") and local_tessdata.exists():
+        os.environ["TESSDATA_PREFIX"] = str(local_tessdata)
+    found = find_tesseract(cmd)
+    if not found:
+        raise SystemExit("Tesseract не найден: установите его (см. README) или укажите --tesseract-cmd")
+    pytesseract.pytesseract.tesseract_cmd = found
+    print(f"Tesseract: {found}, версия {pytesseract.get_tesseract_version()}")
+    if "rus" not in pytesseract.get_languages(config=""):
+        raise SystemExit("В Tesseract нет русского языка: положите rus.traineddata в папку tessdata")
 
     def run(img_path: Path) -> str:
         image = cv2.imread(str(img_path))
