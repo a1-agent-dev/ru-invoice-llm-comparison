@@ -18,7 +18,7 @@ import json
 import time
 from datetime import datetime, timezone
 
-from config import DEFAULT_MODELS, GT_PATH, OCR_DIR, RAW_DIR, model_slug
+from config import DEFAULT_MODELS, GT_PATH, OCR_DIR, OPENROUTER_MODEL, RAW_DIR, model_slug
 from llm_clients import LLMError, make_client
 from prompts import parse_llm_response
 
@@ -62,6 +62,8 @@ def main():
             out_path = RAW_DIR / ocr / f"{model_slug(model_key)}.jsonl"
             out_path.parent.mkdir(parents=True, exist_ok=True)
             done = done_keys(out_path)
+            if model_key == OPENROUTER_MODEL:
+                done.update(done_keys(out_path.with_name(model_slug(model_key + ":free") + ".jsonl")))
             n_err = n_skipped = 0
             print(f"== OCR={ocr}  model={model_key}")
             with out_path.open("a", encoding="utf-8") as f:
@@ -95,6 +97,10 @@ def main():
                                   f"tok={res.input_tokens}+{res.output_tokens}")
                         f.write(json.dumps(rec, ensure_ascii=False) + "\n")
                         f.flush()
+                        if model_key.startswith("openrouter:") and rec["status"] == "api_error" and any(
+                            code in rec["error"] for code in ("HTTP 401", "HTTP 402", "HTTP 403", "HTTP 404")
+                        ):
+                            raise SystemExit("OpenRouter отклонил запрос. Прогон остановлен.")
                         if model_key.startswith("openrouter:") and rec["status"] == "api_error" and "HTTP 429" in rec["error"]:
                             raise SystemExit("OpenRouter ограничил запросы. Готовые ответы сохранены.")
                         if args.sleep:

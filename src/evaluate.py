@@ -31,7 +31,7 @@ from datetime import datetime
 import numpy as np
 import pandas as pd
 
-from config import (FIELD_LABELS, FIELDS, FIG_DIR, GT_PATH, METRICS_DIR, MODEL_LABELS, OCR_DIR,
+from config import (EXPERIMENT_USD_RUB, OPENROUTER_MODEL, FIELD_LABELS, FIELDS, FIG_DIR, GT_PATH, METRICS_DIR, MODEL_LABELS, OCR_DIR,
                     PRICES_RUB_PER_1K, RAW_DIR, RESULTS_DIR, model_label)
 
 # ============================================================== нормализация
@@ -141,6 +141,9 @@ def load_runs(ocr_filter=None, model_filter=None) -> list[dict]:
             if not line.strip():
                 continue
             r = json.loads(line)
+            if r["model"] == OPENROUTER_MODEL + ":free":
+                r["model"] = OPENROUTER_MODEL
+                r.setdefault("extra", {}).update(route=OPENROUTER_MODEL.split(":", 1)[1] + ":free", cost_usd=0.0)
             if model_filter and r["model"] not in model_filter:
                 continue
             key = (r["ocr"], r["model"], r["id"], r.get("repeat", 0))
@@ -515,6 +518,8 @@ def main():
                           "status": r["status"], "had_markdown": r.get("had_markdown", False),
                           "latency_s": r.get("latency_s"), "input_tokens": r.get("input_tokens", 0),
                           "output_tokens": r.get("output_tokens", 0),
+                          "route": r.get("extra", {}).get("route"),
+                          "cost_usd": r.get("extra", {}).get("cost_usd"),
                           "raw": r.get("raw_response")} for r in runs])
     scored = scored.merge(meta.drop(columns="raw"), on=["ocr", "model", "id", "repeat"], how="left")
     METRICS_DIR.mkdir(parents=True, exist_ok=True)
@@ -566,6 +571,12 @@ def main():
         price = PRICES_RUB_PER_1K.get(m, {"input": float("nan"), "output": float("nan")})
         ok = req[req.status != "api_error"]
         cost_doc = (ok.input_tokens * price["input"] + ok.output_tokens * price["output"]).mean() / 1000
+        cost_total = cost_doc * len(ok)
+        usd_total = np.nan
+        if m == OPENROUTER_MODEL:
+            usd_total = ok.cost_usd.sum(min_count=max(1, len(ok)))
+            cost_total = usd_total * EXPERIMENT_USD_RUB
+            cost_doc = cost_total / len(ok) if len(ok) else np.nan
         lat = ok.latency_s.dropna()
         lo, hi = bootstrap_ci(per_doc_acc, args.bootstrap, rng)
         elo, ehi = bootstrap_ci(per_doc_exact, args.bootstrap, rng)
@@ -588,7 +599,8 @@ def main():
             "cost_rub_per_doc": cost_doc, "cost_rub_per_1000_docs": cost_doc * 1000,
             "input_tokens_total": int(ok.input_tokens.sum()), "output_tokens_total": int(ok.output_tokens.sum()),
             "tokens_total": int(ok.input_tokens.sum() + ok.output_tokens.sum()),
-            "cost_rub_total": (ok.input_tokens.sum() * price["input"] + ok.output_tokens.sum() * price["output"]) / 1000,
+            "cost_rub_total": cost_total, "cost_usd_total": usd_total,
+            "free_route_responses": int(ok.route.str.endswith(":free", na=False).sum()) if m == OPENROUTER_MODEL else 0,
         })
     summary = pd.DataFrame(summ)
     # JSON валиден, если ответ распарсился (parsed не None)
@@ -682,6 +694,14 @@ def write_report(summary, field_df, mc_df, ocr_df, n_docs, stab_df=None, type_df
         L += ["", "Итого по моделям (все OCR): " + "; ".join(
             f"{m} — {th(r.tokens_total)} ток., {r.cost_rub_total:.2f} ₽" for m, r in by_model.iterrows()) +
             f". **Всего: {th(llm.tokens_total.sum())} токенов, {llm.cost_rub_total.sum():.2f} ₽**"]
+    nemotron = summary[summary.model == OPENROUTER_MODEL]
+    if len(nemotron):
+        L += ["", "## Стоимость Nemotron по данным OpenRouter", "",
+              "Цена из usage.cost, пересчёт по курсу ЦБ на 03.12.2026 (83,0426 ₽/USD). "
+              "Время и качество усреднены по обоим маршрутам.", "",
+              "| OCR | Бесплатных ответов | Всего USD |", "|---|---:|---:|"]
+        for r in nemotron.itertuples():
+            L.append(f"| {r.ocr} | {r.free_route_responses} | {r.cost_usd_total:.6f} |")
     for o in sorted(field_df.ocr.unique()):
         fd = field_df[field_df.ocr == o]
         ms = list(summary[summary.ocr == o].model)

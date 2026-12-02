@@ -206,7 +206,13 @@ class OpenAICompatibleClient:
             payload["response_format"] = {"type": "json_object"}
         t0 = time.perf_counter()
         try:
-            r = _post_with_retry(f"{self.base}/chat/completions", headers=self.headers, json=payload)
+            if self.openrouter:
+                # Передаём русский OCR-текст в UTF-8 без расширения каждого символа до \uXXXX.
+                headers = {**self.headers, "Content-Type": "application/json"}
+                r = _post_with_retry(f"{self.base}/chat/completions", headers=headers,
+                                     data=json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+            else:
+                r = _post_with_retry(f"{self.base}/chat/completions", headers=self.headers, json=payload)
         except LLMError as e:  # не все серверы понимают response_format
             if "response_format" not in payload or "HTTP 400" not in str(e):
                 raise
@@ -222,6 +228,7 @@ class OpenAICompatibleClient:
         extra = {"finish_reason": choice.get("finish_reason")}
         if self.openrouter:
             extra.update(provider=js.get("provider"), reasoning_tokens=(usage.get("completion_tokens_details") or {}).get("reasoning_tokens"))
+            extra.update(route=self.model, cost_usd=usage.get("cost"), generation_id=js.get("id"))
         return LLMResult(
             text=choice["message"].get("content") or "",
             input_tokens=usage.get("prompt_tokens", 0),

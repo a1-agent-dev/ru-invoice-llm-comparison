@@ -14,7 +14,7 @@
 | OCR: PaddleOCR (PP-OCRv5) и Tesseract 5.4 на всех 90 | готово — `ocr_output/paddle/`, `ocr_output/tesseract/` |
 | GigaChat-2 Lite / Pro / Max × оба OCR | прогнано; на PaddleOCR — 3 повтора для оценки стабильности |
 | Regex-бейзлайн без LLM × оба OCR | прогнано |
-| Nemotron 3.5 Lightning через OpenRouter | подключён бесплатный вариант `nvidia/nemotron-3.5-lightning:free`, пилот проверен, основной прогон начат |
+| Nemotron 3.5 Lightning через OpenRouter | первые 47 ответов через бесплатный маршрут, далее платный маршрут той же модели |
 
 Актуальные цифры всегда в `results/report.md` (пересоздаётся командой `evaluate.py`).
 
@@ -23,14 +23,14 @@
 Впишите ключ OpenRouter в `OPENROUTER_API_KEY` файла `.env`. Запускайте команды из корня проекта в PowerShell.
 
 ```powershell
-$model = 'openrouter:nvidia/nemotron-3.5-lightning:free'
+$model = 'openrouter:nvidia/nemotron-3.5-lightning'
 .venv/Scripts/python src/run_extraction.py --models $model --ocr paddle --limit 2
 .venv/Scripts/python src/run_extraction.py --models $model --ocr paddle --repeats 3 --sleep 3
 .venv/Scripts/python src/run_extraction.py --models $model --ocr tesseract --sleep 3
 .venv/Scripts/python src/evaluate.py
 ```
 
-Это 360 ответов на 90 документах, включая пробные. При исчерпании дневной квоты прервите команду и повторите после сброса. Скрипт пропустит сохранённые ответы. Для обеих моделей схема передаётся в промпте. Для Nemotron передаётся reasoning.enabled=false; счётчик выходных токенов включает токены рассуждений. Задержка измеряется до получения ответа через OpenRouter.
+Это 360 ответов на 90 документах. Скрипт учитывает уже готовые ответы обоих маршрутов. Схема передаётся в промпте. Для Nemotron установлен reasoning.enabled=false. Время ответа включает маршрутизацию OpenRouter. В отчёте первые 47 запросов стоят 0 USD, остальные учитываются по usage.cost из ответа API. Пилотные запросы хранятся отдельно от исследования.
 
 ### Источник данных
 Все изображения — синтетический датасет **Doc2JSON VLM Full**
