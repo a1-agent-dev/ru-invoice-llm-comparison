@@ -1,4 +1,4 @@
-# Сравнение российских LLM при извлечении реквизитов из счетов-фактур и УПД
+# Сравнение LLM при извлечении реквизитов из русскоязычных счетов-фактур и УПД
 
 Пайплайн: **фото → OCR (PaddleOCR / Tesseract) → LLM → JSON (8 полей) → метрики и графики**.
 
@@ -14,9 +14,23 @@
 | OCR: PaddleOCR (PP-OCRv5) и Tesseract 5.4 на всех 90 | готово — `ocr_output/paddle/`, `ocr_output/tesseract/` |
 | GigaChat-2 Lite / Pro / Max × оба OCR | прогнано; на PaddleOCR — 3 повтора для оценки стабильности |
 | Regex-бейзлайн без LLM × оба OCR | прогнано |
-| Вторая LLM (YandexGPT или модель с OpenRouter) | код готов, не прогнано — решение отложено |
+| Nemotron 3.5 Lightning через OpenRouter | подключён бесплатный вариант `nvidia/nemotron-3.5-lightning:free`, пилот проверен, основной прогон начат |
 
 Актуальные цифры всегда в `results/report.md` (пересоздаётся командой `evaluate.py`).
+
+### Сравнение с Nemotron 3.5 Lightning
+
+Впишите ключ OpenRouter в `OPENROUTER_API_KEY` файла `.env`. Запускайте команды из корня проекта в PowerShell.
+
+```powershell
+$model = 'openrouter:nvidia/nemotron-3.5-lightning:free'
+.venv/Scripts/python src/run_extraction.py --models $model --ocr paddle --limit 2
+.venv/Scripts/python src/run_extraction.py --models $model --ocr paddle --repeats 3 --sleep 3
+.venv/Scripts/python src/run_extraction.py --models $model --ocr tesseract --sleep 3
+.venv/Scripts/python src/evaluate.py
+```
+
+Это 360 ответов на 90 документах, включая пробные. При исчерпании дневной квоты прервите команду и повторите после сброса. Скрипт пропустит сохранённые ответы. Для обеих моделей схема передаётся в промпте. Для Nemotron передаётся reasoning.enabled=false; счётчик выходных токенов включает токены рассуждений. Задержка измеряется до получения ответа через OpenRouter.
 
 ### Источник данных
 Все изображения — синтетический датасет **Doc2JSON VLM Full**

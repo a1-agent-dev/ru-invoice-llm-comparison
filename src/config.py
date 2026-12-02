@@ -34,7 +34,9 @@ except ImportError:
 # Имена моделей:
 #   GigaChat: GigaChat-2 (Lite; синоним GigaChat), GigaChat-2-Pro, GigaChat-2-Max
 #   Yandex:   yandexgpt-lite/latest, yandexgpt/latest (Pro 5), yandexgpt/rc (Pro 5.1)
+OPENROUTER_MODEL = "openrouter:nvidia/nemotron-3.5-lightning:free"
 DEFAULT_MODELS = [
+    OPENROUTER_MODEL,
     "gigachat:GigaChat-2",
     "gigachat:GigaChat-2-Pro",
     "gigachat:GigaChat-2-Max",
@@ -46,6 +48,7 @@ DEFAULT_MODELS = [
 
 # Человекочитаемые подписи для графиков
 MODEL_LABELS = {
+    OPENROUTER_MODEL: "Nemotron 3.5 Lightning (free)",
     "gigachat:GigaChat-2": "GigaChat-2 Lite",
     "gigachat:GigaChat-2-Pro": "GigaChat-2 Pro",
     "gigachat:GigaChat-2-Max": "GigaChat-2 Max",
@@ -60,6 +63,7 @@ MODEL_LABELS = {
 #   Lite 20 млн ток. = 1 300 ₽ -> 0.065;  Pro 3 млн = 1 500 ₽ -> 0.5;  Max 3 млн = 1 950 ₽ -> 0.65
 # YandexGPT — ОРИЕНТИРОВОЧНО, не проверено: сверьте с прайсом Yandex Cloud перед запуском.
 PRICES_RUB_PER_1K = {
+    OPENROUTER_MODEL: {"input": 0.0, "output": 0.0},
     "gigachat:GigaChat-2": {"input": 0.065, "output": 0.065},
     "gigachat:GigaChat-2-Pro": {"input": 0.5, "output": 0.5},
     "gigachat:GigaChat-2-Max": {"input": 0.65, "output": 0.65},

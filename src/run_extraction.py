@@ -95,6 +95,8 @@ def main():
                                   f"tok={res.input_tokens}+{res.output_tokens}")
                         f.write(json.dumps(rec, ensure_ascii=False) + "\n")
                         f.flush()
+                        if model_key.startswith("openrouter:") and rec["status"] == "api_error" and "HTTP 429" in rec["error"]:
+                            raise SystemExit("OpenRouter ограничил запросы. Готовые ответы сохранены.")
                         if args.sleep:
                             time.sleep(args.sleep)
             if n_err:

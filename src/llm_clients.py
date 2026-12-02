@@ -186,21 +186,29 @@ class OpenAICompatibleClient:
       OPENAI_API_KEY   ключ (для локальных серверов можно любой)
     """
 
-    def __init__(self, model: str):
+    def __init__(self, model: str, *, openrouter=False):
         self.model = model
-        self.base = os.getenv("OPENAI_BASE_URL", "").rstrip("/")
+        self.openrouter = openrouter
+        self.base = "https://openrouter.ai/api/v1" if openrouter else os.getenv("OPENAI_BASE_URL", "").rstrip("/")
         if not self.base:
             raise LLMError("Не задан OPENAI_BASE_URL (см. .env.example)")
-        self.headers = {"Authorization": f"Bearer {os.getenv('OPENAI_API_KEY', 'none')}"}
+        key = os.getenv("OPENROUTER_API_KEY") if openrouter else os.getenv("OPENAI_API_KEY", "none")
+        if not key:
+            raise LLMError("Не задан ключ API " + ("OPENROUTER_API_KEY" if openrouter else "OPENAI_API_KEY"))
+        self.headers = {"Authorization": f"Bearer {key}"}
 
     def complete(self, ocr_text: str) -> LLMResult:
         payload = {"model": self.model, "messages": build_messages(ocr_text), "temperature": TEMPERATURE,
-                   "max_tokens": MAX_TOKENS, "response_format": {"type": "json_object"}}
+                   "max_tokens": MAX_TOKENS}
+        if self.openrouter:
+            payload.update(temperature=TEMPERATURE or 0.01, reasoning={"enabled": False})
+        else:
+            payload["response_format"] = {"type": "json_object"}
         t0 = time.perf_counter()
         try:
             r = _post_with_retry(f"{self.base}/chat/completions", headers=self.headers, json=payload)
         except LLMError as e:  # не все серверы понимают response_format
-            if "HTTP 400" not in str(e):
+            if "response_format" not in payload or "HTTP 400" not in str(e):
                 raise
             payload.pop("response_format")
             t0 = time.perf_counter()
@@ -208,13 +216,19 @@ class OpenAICompatibleClient:
         dt = time.perf_counter() - t0
         js = r.json()
         usage = js.get("usage") or {}
+        if not js.get("choices"):
+            raise LLMError(f"Ответ без choices: {str(js.get('error', ''))[:300]}")
+        choice = js["choices"][0]
+        extra = {"finish_reason": choice.get("finish_reason")}
+        if self.openrouter:
+            extra.update(provider=js.get("provider"), reasoning_tokens=(usage.get("completion_tokens_details") or {}).get("reasoning_tokens"))
         return LLMResult(
-            text=js["choices"][0]["message"]["content"],
+            text=choice["message"].get("content") or "",
             input_tokens=usage.get("prompt_tokens", 0),
             output_tokens=usage.get("completion_tokens", 0),
             latency_s=dt,
             model_version=js.get("model", self.model),
-            extra={"finish_reason": js["choices"][0].get("finish_reason")},
+            extra=extra,
         )
 
 
@@ -305,6 +319,8 @@ def make_client(model_key: str):
         return YandexGPTClient(model)
     if provider == "openai":
         return OpenAICompatibleClient(model)
+    if provider == "openrouter":
+        return OpenAICompatibleClient(model, openrouter=True)
     if provider == "regex":
         return RegexBaseline(model)
     raise ValueError(f"Неизвестный провайдер: {provider} (ожидается gigachat|yandex|openai|regex)")
